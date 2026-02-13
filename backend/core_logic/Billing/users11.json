@@ -1,0 +1,25 @@
+{
+  "admin": {
+    "password": "240be518fabd2724ddb6f04eeb1da5967448d7e831c08c8fa822809f74c720a9",
+    "email": "admin@payu.com"
+  },
+  "daly.sanabria": {
+    "password": "f10c131464cff131b718911b3334e3a35111b7d519d084c8d76e4c7d03a57962",
+    "email": "daly.sanabria@payu.com"
+  },
+  "leidy.sterling": {
+    "password": "4b8c2c51007d4b29c1f6d32832960640f0c0570a27376c6c51846c43037648f5",
+    "email": "leidy.sterling@payu.com"
+  },
+  "helio.espinosa": {
+    "password": "helio123",
+    "email": "helio.espinosa@payu.com"
+  },
+  "Jaime.jimenez": {
+    "password": "e931b61c56f7c5e4f0e5c917240c0b621e8b617cf3d927d2c384e5111100f135",
+    "email": "jaime.jimenez@payu.com"
+  },
+  "__author__": "Helio David Espinosa Contreras",
+  "__author_linkedin__": "https://www.linkedin.com/in/hdecontable/",
+  "__author_github__": "https://github.com/Helda21"
+}

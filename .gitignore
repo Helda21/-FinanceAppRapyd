@@ -1,0 +1,42 @@
+# =========================
+# Python
+# =========================
+__pycache__/
+*.py[cod]
+*.pyo
+*.pyd
+.env
+.venv/
+venv/
+
+# =========================
+# Build / Packaging
+# =========================
+build/
+dist/
+*.spec
+
+# =========================
+# IDE / Editors
+# =========================
+.vscode/
+.idea/
+
+# =========================
+# OS files
+# =========================
+.DS_Store
+Thumbs.db
+
+# =========================
+# Runtime / temp
+# =========================
+temp_uploads/
+*.log
+
+# =========================
+# Sensitive / runtime data
+# =========================
+users.json
+audit_log.jsonl
+memoria_conciliaciones.txt

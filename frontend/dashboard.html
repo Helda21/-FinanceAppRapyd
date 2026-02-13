@@ -1,0 +1,154 @@
+<!DOCTYPE html>
+<!-- 
+AUTHOR / AUTOR: Helio David Espinosa Contreras
+LinkedIn: https://www.linkedin.com/in/hdecontable/
+GitHub: https://github.com/Helda21
+
+🔷 ENGLISH 🔷
+This project was created by Helio David Espinosa Contreras.
+Visit the links above for more information about the developer.
+
+🔷 ESPAÑOL 🔷
+Este proyecto fue creado por Helio David Espinosa Contreras.
+Visite los enlaces anteriores para más información sobre el desarrollador.
+
+🔷 עברית - HEBREW 🔷
+פרויקט זה נוצר על ידי Helio David Espinosa Contreras.
+בקרו בקישורים לעיל למידע נוסף על המפתח.
+-->
+
+
+<html lang="es">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Dashboard - FinanceAPP</title>
+    <style>
+        :root {
+            --bg-main: #4a0a7c;
+            --bg-card: #2d1b4e;
+            --rapyd-yellow: #fcd34d;
+            --text-white: #ffffff;
+        }
+        body { font-family: 'Segoe UI', sans-serif; background: var(--bg-main); color: white; margin: 0; padding: 20px; }
+        
+        .nav-bar { display: flex; justify-content: space-between; align-items: center; max-width: 1200px; margin: 0 auto 40px auto; border-bottom: 1px solid rgba(255,255,255,0.1); padding-bottom: 20px; }
+        .nav-logo h1 { margin: 0; color: var(--rapyd-yellow); font-style: italic; }
+        .user-info span { margin-right: 15px; font-weight: bold; }
+        .btn-logout { background: #ef4444; color: white; border: none; padding: 8px 15px; border-radius: 5px; cursor: pointer; }
+
+        .grid-container {
+            display: grid;
+            grid-template-columns: repeat(auto-fit, minmax(280px, 1fr));
+            gap: 30px;
+            max-width: 1200px;
+            margin: 0 auto;
+        }
+
+        .module-card {
+            background: var(--bg-card);
+            border-radius: 15px;
+            padding: 30px;
+            text-align: center;
+            transition: all 0.3s ease;
+            cursor: pointer;
+            border: 1px solid transparent;
+            position: relative;
+            overflow: hidden;
+        }
+
+        .module-card:hover {
+            transform: translateY(-10px);
+            box-shadow: 0 20px 40px rgba(0,0,0,0.4);
+            border-color: var(--rapyd-yellow);
+        }
+
+        .module-icon { font-size: 3rem; margin-bottom: 20px; display: block; }
+        .module-title { font-size: 1.5rem; font-weight: bold; margin-bottom: 10px; color: var(--text-white); }
+        .module-desc { font-size: 0.9rem; color: #aaa; }
+
+        .card-active { border-left: 5px solid var(--rapyd-yellow); }
+        .card-disabled { opacity: 0.6; cursor: not-allowed; }
+        .badge { position: absolute; top: 15px; right: 15px; background: #22c55e; color: white; font-size: 0.7rem; padding: 2px 8px; border-radius: 10px; }
+    </style>
+</head>
+<body>
+
+    <nav class="nav-bar">
+        <div class="nav-logo"><h1>FinanceAPP</h1></div>
+        <div class="user-info">
+            <span id="userDisplay">Usuario</span>
+            <button onclick="logout()" class="btn-logout">Cerrar Sesión</button>
+        </div>
+    </nav>
+
+    <div style="text-align:center; margin-bottom:40px;">
+        <h2>Seleccione un Módulo Operativo</h2>
+        <p style="color:#ccc;">Acceso centralizado a las herramientas financieras</p>
+    </div>
+
+    <div class="grid-container">
+        
+        <div class="module-card card-active" onclick="window.location.href='index.html'">
+            <span class="badge">ACTIVO</span>
+            <span class="module-icon">⚖️</span>
+            <div class="module-title">Facturación</div>
+            <div class="module-desc">Motor de conciliación PSP, TPV con soporte multiregión.</div>
+        </div>
+
+        <div class="module-card card-active" onclick="window.location.href='liquidacionpanamaCO.html'">
+            <span class="badge">ACTIVO</span>
+            <span class="module-icon">📊</span>
+            <div class="module-title">Contabilidad</div>
+            <div class="module-desc">Libros mayores, balances y reportes fiscales automatizados, conciliaciones miltiregión.</div>
+        </div>
+
+            <div class="module-card card-active" onclick="window.location.href='liquidacionpanamaCO.html'">
+            <span class="badge">ACTIVO</span>
+            <span class="module-icon">🏦</span>
+            <div class="module-title">Tesoreria</div>
+            <div class="module-desc">Conciliaciones Bancarias</div>
+        </div>
+
+        <div class="module-card" onclick="alert('Módulo en desarrollo')">
+            <span class="badge">Pronto estara ACTIVO</span>
+            <span class="module-icon">💼</span>
+            <div class="module-title">Cartera</div>
+            <div class="module-desc">Gestión de cobros, morosidad y scoring de clientes.</div>
+        </div>
+
+        <div class="module-card" onclick="alert('Módulo en desarrollo')">
+            <span class="module-icon">🧾</span>
+            <div class="module-title">Auditoría</div>
+            <div class="module-desc">Procesos de auditoría y control interno.</div>
+        </div>
+
+        <div class="module-card card-active" onclick="window.location.href='bi_dashboard.html'">
+            <span class="badge">ACTIVO</span>
+            <span class="module-icon">📈</span>
+            <div class="module-title">Business BI</div>
+            <div class="module-desc">Dashboards ejecutivos y analítica predictiva de ingresos.</div>
+        </div>
+
+        <div class="module-card card-disabled">
+            <span class="module-icon">⚙️</span>
+            <div class="module-title">Configuración</div>
+            <div class="module-desc">Administración de usuarios y parámetros del sistema.</div>
+        </div>
+
+    </div>
+
+    <script>
+        // Seguridad
+        const token = localStorage.getItem('rapyd_token');
+        const user = localStorage.getItem('rapyd_user');
+        if (!token) window.location.href = 'login.html';
+        document.getElementById('userDisplay').innerText = user || 'Admin';
+
+        function logout() {
+            localStorage.clear();
+            window.location.href = 'login.html';
+        }
+    </script>
+</body>
+</html>

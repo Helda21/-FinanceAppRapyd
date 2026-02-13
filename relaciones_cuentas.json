@@ -1,0 +1,12 @@
+[
+  {
+    "servicio": "Gross Settlement",
+    "cuenta_label": "42039 Agregador - Ingresos (PSP) : Gross Settlement",
+    "pais": "CL"
+  },
+  {
+    "servicio": "NFC_CARD",
+    "cuenta_label": "42037 Agregador - Ingresos (PSP) : Comisión por Transacción Pago al Toque",
+    "pais": "CO"
+  }
+]

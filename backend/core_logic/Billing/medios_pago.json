@@ -1,0 +1,87 @@
+{
+  "version": "2.0",
+  "ultima_actualizacion": "2024-01-15",
+  "descripcion": "Configuración de mapeos estáticos y fuzzy matching para medios de pago por país",
+  "mapeos_estaticos": {
+    "MASTERCARD": [
+      "MASTER CARD",
+      "MC",
+      "MASTERCARD CREDITO",
+      "MASTERCARD DEBITO",
+      "MASTERCARD CREDIT",
+      "MASTERCARD DEBIT"
+    ],
+    "VISA": [
+      "VISA",
+      "VISA CREDITO",
+      "VISA DEBITO",
+      "VISA CREDIT",
+      "VISA DEBIT"
+    ],
+    "AMEX": [
+      "AMEX",
+      "AMERICAN EXPRESS",
+      "AMERICAN_EXPRESS"
+    ],
+    "CABAL": [
+      "CABAL",
+      "CABAL CREDITO",
+      "CABAL DEBITO"
+    ],
+    "NARANJA": [
+      "NARANJA",
+      "TARJETA NARANJA"
+    ],
+    "MERCADO PAGO": [
+      "MERCADOPAGO",
+      "MP",
+      "MERCADO PAGO",
+      "MERCADO_PAGO"
+    ],
+    "TRANSFERENCIA": [
+      "TRANSFERENCIA",
+      "TRANSFER",
+      "TRANSF",
+      "TRANSFERENCIA BANCARIA"
+    ],
+    "EFECTIVO": [
+      "EFECTIVO",
+      "CASH",
+      "DINERO"
+    ],
+    "MANDATO DE MARCAS": [
+      "MANDATO MARCAS",
+      "MANDATE",
+      "MANDATO DE MARCAS",
+      "MANDATO_MARCAS"
+    ],
+    "REVENUE_FX": [
+      "REVENUE-FX",
+      "REVENUE FX",
+      "FX",
+      "REVENUE_FX"
+    ],
+    "- NONE -": [
+      "NONE",
+      "SIN MEDIO",
+      "N/A",
+      "NA",
+      "NINGUNO"
+    ]
+  },
+  "config_fuzzy": {
+    "umbral_minimo": 80,
+    "usar_fuzzy": true,
+    "scorer": "token_sort_ratio",
+    "descripcion": "Configuración de fuzzy matching. Umbral entre 0-100, donde 100 es match exacto"
+  },
+  "notas": [
+    "Los mapeos estáticos se aplican primero antes del fuzzy matching",
+    "El fuzzy matching solo se aplica a medios que no fueron mapeados estáticamente",
+    "El scorer 'token_sort_ratio' es más robusto para variaciones de orden de palabras",
+    "Umbral recomendado: 80 (permite variaciones menores pero evita falsos positivos)"
+  ],
+  "__author__": "Helio David Espinosa Contreras",
+  "__author_linkedin__": "https://www.linkedin.com/in/hdecontable/",
+  "__author_github__": "https://github.com/Helda21"
+}

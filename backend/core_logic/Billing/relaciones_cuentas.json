@@ -1,0 +1,12 @@
+[
+  {
+    "servicio": "Revenue_fx",
+    "cuenta_label": "42040 Agregador - Ingresos (PSP) : Comision transferencias FX",
+    "pais": "CL"               
+  },
+  {
+    "servicio": "Cobro por Reintentos",
+    "cuenta_label": "44007 Agregador - Ingresos (PSP) : Cobros por Reintentos",
+    "pais": "CL"
+  }
+]

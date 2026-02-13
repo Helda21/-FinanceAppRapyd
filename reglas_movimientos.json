@@ -1,0 +1,157 @@
+[
+  {
+    "tipos de movimiento": "Tpv_Guarantee",
+    "tipo de transaccion": "Tpv_Guarantee",
+    "Tener en cuenta": "Si"
+  },
+  {
+    "tipos de movimiento": "Revenue_fx",
+    "tipo de transaccion": "Discretionarys",
+    "Tener en cuenta": "No"
+  },
+  {
+    "tipos de movimiento": "Revenue_fx",
+    "tipo de transaccion": "Revenue_fx",
+    "Tener en cuenta": "No"
+  },
+  {
+    "tipos de movimiento": "REFUND",
+    "tipo de transaccion": "Gross Settlement",
+    "Tener en cuenta": "No"
+  },
+  {
+    "tipos de movimiento": "REFUND",
+    "tipo de transaccion": "Payer Interest MX",
+    "Tener en cuenta": "Si"
+  },
+  {
+    "tipos de movimiento": "REFUND",
+    "tipo de transaccion": "Transactional",
+    "Tener en cuenta": "Si"
+  },
+  {
+    "tipos de movimiento": "REFUND",
+    "tipo de transaccion": "Transactional_Interest_cuota_simple",
+    "Tener en cuenta": "Si"
+  },
+  {
+    "tipos de movimiento": "PARTIAL_REFUND",
+    "tipo de transaccion": "Transactional",
+    "Tener en cuenta": "Si"
+  },
+  {
+    "tipos de movimiento": "PARTIAL_REFUND",
+    "tipo de transaccion": "Gross Settlement",
+    "Tener en cuenta": "No"
+  },
+  {
+    "tipos de movimiento": "PARTIAL_REFUND",
+    "tipo de transaccion": "Transactional - Not In ETL",
+    "Tener en cuenta": "Si"
+  },
+  {
+    "tipos de movimiento": "Mandato de Marcas",
+    "tipo de transaccion": "Discretionarys",
+    "Tener en cuenta": "No"
+  },
+  {
+    "tipos de movimiento": "Guarantee_Tpv",
+    "tipo de transaccion": "Transactional",
+    "Tener en cuenta": "No"
+  },
+  {
+    "tipos de movimiento": "Guarantee_Fee",
+    "tipo de transaccion": "Transactional_Guarantee",
+    "Tener en cuenta": "Si"
+  },
+  {
+    "tipos de movimiento": "Guarantee_Fee",
+    "tipo de transaccion": "Discretionarys_Guarantee",
+    "Tener en cuenta": "Si"
+  },
+  {
+    "tipos de movimiento": "Guarantee_Fee",
+    "tipo de transaccion": "Transactional",
+    "Tener en cuenta": "Si"
+  },
+  {
+    "tipos de movimiento": "DISCRECIONAL",
+    "tipo de transaccion": "Discretionarys",
+    "Tener en cuenta": "Si"
+  },
+  {
+    "tipos de movimiento": "Costo Administrativo",
+    "tipo de transaccion": "Transactional",
+    "Tener en cuenta": "No"
+  },
+  {
+    "tipos de movimiento": "Costo Administrativo",
+    "tipo de transaccion": "Discretionarys",
+    "Tener en cuenta": "No"
+  },
+  {
+    "tipos de movimiento": "Cobro por Reintentos",
+    "tipo de transaccion": "Discretionarys",
+    "Tener en cuenta": "No"
+  },
+  {
+    "tipos de movimiento": "CHARGEBACK",
+    "tipo de transaccion": "Payer Interest MX",
+    "Tener en cuenta": "Si"
+  },
+  {
+    "tipos de movimiento": "CHARGEBACK",
+    "tipo de transaccion": "Gross Settlement",
+    "Tener en cuenta": "No"
+  },
+  {
+    "tipos de movimiento": "CHARGEBACK",
+    "tipo de transaccion": "Transactional",
+    "Tener en cuenta": "Si"
+  },
+  {
+    "tipos de movimiento": "CAPTURE",
+    "tipo de transaccion": "Gross Settlement",
+    "Tener en cuenta": "No"
+  },
+  {
+    "tipos de movimiento": "CAPTURE",
+    "tipo de transaccion": "Transactional",
+    "Tener en cuenta": "Si"
+  },
+  {
+    "tipos de movimiento": "AUTHORIZATION_AND_CAPTURE",
+    "tipo de transaccion": "Gross Settlement",
+    "Tener en cuenta": "No"
+  },
+  {
+    "tipos de movimiento": "AUTHORIZATION_AND_CAPTURE",
+    "tipo de transaccion": "Transactional",
+    "Tener en cuenta": "Si"
+  },
+  {
+    "tipos de movimiento": "AUTHORIZATION_AND_CAPTURE",
+    "tipo de transaccion": "Transactional_Interest_cuota_simple",
+    "Tener en cuenta": "Si"
+  },
+  {
+    "tipos de movimiento": "AUTHORIZATION_AND_CAPTURE",
+    "tipo de transaccion": "Payer Interest MX",
+    "Tener en cuenta": "Si"
+  },
+  {
+    "tipos de movimiento": "ACH",
+    "tipo de transaccion": "Payout",
+    "Tener en cuenta": "No"
+  },
+  {
+    "tipos de movimiento": "3DS_Fee",
+    "tipo de transaccion": "Discretionarys_Validation_3DS",
+    "Tener en cuenta": "No"
+  },
+  {
+    "tipos de movimiento": "3DS_Fee",
+    "tipo de transaccion": "Discretionarys",
+    "Tener en cuenta": "No"
+  }
+]

@@ -1,0 +1,51 @@
+{
+  "version": "1.0",
+  "ultima_actualizacion": "2025-12-24",
+  "mapeos_estaticos": {
+    "MASTERCARD": [
+      "MASTER CARD",
+      "MC",
+      "MASTERCARD CREDIT",
+      "MASTERCARD DEBIT"
+    ],
+    "VISA": [
+      "VISA",
+      "VISA CREDIT",
+      "VISA DEBIT",
+      "VISA ELECTRON"
+    ],
+    "AMEX": [
+      "AMEX",
+      "AMERICAN EXPRESS",
+      "AMERICANEXPRESS"
+    ],
+    "MANDATO DE MARCAS": [
+      "MANDATO MARCAS",
+      "MANDATE",
+      "BRAND MANDATE"
+    ],
+    "REVENUE_FX": [
+      "REVENUE-FX",
+      "REVENUE FX",
+      "FX REVENUE",
+      "FOREIGN EXCHANGE"
+    ],
+    "- NONE -": [
+      "NONE",
+      "SIN MEDIO",
+      "NO MEDIO",
+      "SIN METODO"
+    ],
+    "COBRO POR REINTENTOS": [
+      "COBRO POR REINTENTOS"
+    ]
+  },
+  "config_fuzzy": {
+    "umbral_minimo": 80,
+    "usar_fuzzy": true,
+    "scorer": "token_sort_ratio"
+  },
+  "__author__": "Helio David Espinosa Contreras",
+  "__author_linkedin__": "https://www.linkedin.com/in/hdecontable/",
+  "__author_github__": "https://github.com/Helda21"
+}

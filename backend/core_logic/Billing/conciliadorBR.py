@@ -1,0 +1,1257 @@
+################################################################################
+# AUTHOR / AUTOR: Helio David Espinosa Contreras
+# LinkedIn: https://www.linkedin.com/in/hdecontable/
+# GitHub: https://github.com/Helda21
+#
+# 🔷 ENGLISH 🔷
+# This project was created by Helio David Espinosa Contreras.
+# Visit the links above for more information about the developer.
+#
+# 🔷 ESPAÑOL 🔷
+# Este proyecto fue creado por Helio David Espinosa Contreras.
+# Visite los enlaces anteriores para más información sobre el desarrollador.
+#
+# 🔷 עברית - HEBREW 🔷
+# פרויקט זה נוצר על ידי Helio David Espinosa Contreras.
+# בקרו בקישורים לעיל למידע נוסף על המפתח.
+################################################################################
+
+import pandas as pd
+import numpy as np
+import re
+from io import BytesIO
+import os
+from .gestion_relaciones import RelacionesWindow
+import json
+from datetime import datetime
+from typing import Optional, List, TYPE_CHECKING
+from .gestion_relaciones import cargar_relaciones, es_cuenta_protegida, _parse_codigo_from_label
+
+if TYPE_CHECKING:
+    # Solo para type-checking usamos las firmas reales del módulo externo
+    from .gestion_relaciones import cargar_relaciones, es_cuenta_protegida, _parse_codigo_from_label
+else:
+    # En tiempo de ejecución intentamos importar; si falla, usamos implementaciones de respaldo
+    try:
+        from .gestion_relaciones import cargar_relaciones, es_cuenta_protegida, _parse_codigo_from_label
+    except Exception:
+        def cargar_relaciones(pais: str = "AR") -> List[dict]:
+            return []
+
+        def es_cuenta_protegida(cuenta_label: str, pais: str = "AR") -> bool:
+            return False
+
+        def _parse_codigo_from_label(cuenta_label: str) -> Optional[str]:
+            m = re.match(r'^\s*(\d{4,5})', str(cuenta_label or ""))
+            return m.group(1) if m else None
+
+
+# ======================================================
+# 1. FUNCIONES PARA CARGA Y DETECCIÓN DE FORMATO
+# ======================================================
+
+def detectar_formato_real(path):
+    """
+    Detecta el formato real de un archivo (xlsx/csv) a partir del contenido binario.
+    """
+    try:
+        with open(path, "rb") as f:
+            signature = f.read(4)
+
+        if signature == b"PK\x03\x04":
+            return "xlsx"
+
+        return "csv"
+    except Exception as e:
+        print(f"Error detectando formato real de {path}: {e}")
+        return None
+
+
+def cargar_archivo_seguro(path, **kwargs):
+    """
+    Carga un archivo detectando el formato real.
+    """
+    formato_real = detectar_formato_real(path)
+    print(f"Formato real detectado para {path}: {formato_real}")
+
+    if formato_real == "xlsx":
+        excel_kwargs = {k: v for k, v in kwargs.items() if k in ['sheet_name', 'header', 'usecols']}
+        return pd.read_excel(path, **excel_kwargs)
+    elif formato_real == "csv":
+        return pd.read_csv(path, **kwargs)
+    else:
+        raise ValueError(f"No se pudo determinar el formato del archivo: {path}")
+
+
+# ======================================================
+# 2. FUNCIONES DE LIMPIEZA Y NORMALIZACIÓN COMÚN
+# ======================================================
+
+def normalizar_columna_cuenta(df, col_name):
+    """
+    Normaliza una columna de cuenta para facilitar joins.
+    """
+    if col_name not in df.columns:
+        raise ValueError(f"La columna '{col_name}' no existe en el DataFrame")
+
+    df[col_name] = df[col_name].astype(str).str.strip().str.upper()
+    col_norm = f"{col_name}_norm"
+    df[col_norm] = df[col_name].str.replace(r"[\s\-]", "", regex=True)
+
+    return df
+
+
+def normalizar_montos(df, cols):
+    """
+    Convierte columnas a tipo numérico, convirtiendo comas a puntos si es necesario.
+    """
+    for col in cols:
+        if col in df.columns:
+            df[col] = (
+                df[col]
+                .astype(str)
+                .str.replace(",", ".", regex=False)
+                .str.replace(" ", "", regex=False)
+            )
+            df[col] = pd.to_numeric(df[col], errors='coerce').fillna(0)
+        else:
+            print(f"Advertencia: columna {col} no encontrada para normalizar montos.")
+    return df
+
+
+# ======================================================
+# 3. CARGA DE ARCHIVOS BBDD Y NETSUITE
+# ======================================================
+
+def cargar_bbdd_chile(path_bbdd):
+    """
+    Carga y prepara el archivo de BBDD Chile desde un CSV/Excel
+    """
+    print(f"Cargando BBDD Chile desde {path_bbdd}")
+
+    df = cargar_archivo_seguro(path_bbdd, delimiter=";", encoding="latin-1")
+
+    df.columns = [c.strip().lower().replace(" ", "_") for c in df.columns]
+
+    posibles_cuentas = ['cuenta_id', 'payer_bank_account_id', 'id_cuenta', 'cuenta']
+    col_cuenta = None
+    for c in posibles_cuentas:
+        if c in df.columns:
+            col_cuenta = c
+            break
+
+    if not col_cuenta:
+        raise ValueError("No se encontró columna de cuenta en BBDD.")
+
+    df.rename(columns={col_cuenta: 'cuenta_id'}, inplace=True)
+
+    df['cuenta_id'] = df['cuenta_id'].astype(str).str.strip()
+    df['cuenta_id_norm'] = df['cuenta_id'].str.replace(r"[\s\-]", "", regex=True)
+
+    montos = ['payer_commission', 'pol_comision', 'total_commision']
+    df = normalizar_montos(df, montos)
+
+    return df
+
+
+def cargar_netsuite_chile(path_ns):
+    """
+    Carga y prepara el archivo de NetSuite Chile
+    """
+    print(f"Cargando NetSuite Chile desde {path_ns}")
+
+    df = cargar_archivo_seguro(path_ns, sheet_name=0)
+
+    df.columns = [c.strip() for c in df.columns]
+
+    columnas_requeridas = ['Account', 'PL Medio Pago', 'PL Cuenta Interfaz', 'Sum of Subtotal', 'Memo (Main)']
+    for col in columnas_requeridas:
+        if col not in df.columns:
+            raise ValueError(f"Columna requerida '{col}' no encontrada en NetSuite.")
+
+    df['PL_Cuenta_Interfaz'] = df['PL Cuenta Interfaz'].astype(str).str.strip()
+    df['PL_Cuenta_Interfaz_norm'] = df['PL_Cuenta_Interfaz'].str.replace(r"[\s\-]", "", regex=True)
+
+    df = normalizar_montos(df, ['Sum of Subtotal'])
+
+    return df
+
+
+def cargar_bbdd_argentina(path_bbdd):
+    """
+    Carga y prepara el archivo de BBDD Argentina / BR (formato similar).
+    """
+    print(f"Cargando BBDD Argentina/BR desde {path_bbdd}")
+
+    formato_real = detectar_formato_real(path_bbdd)
+
+    if formato_real == "csv":
+        df = pd.read_csv(path_bbdd, encoding="utf-8")
+    elif formato_real == "xlsx":
+        df = pd.read_excel(path_bbdd)
+    else:
+        raise ValueError(f"Formato no soportado: {formato_real}")
+
+    df.columns = [c.strip().lower().replace(" ", "_") for c in df.columns]
+
+    if 'cuenta_id' not in df.columns:
+        raise ValueError("No se encontró columna 'cuenta_id' en BBDD.")
+
+    df['cuenta_id'] = df['cuenta_id'].astype(str).str.strip()
+    df['cuenta_id_norm'] = df['cuenta_id'].str.replace(r"[\s\-]", "", regex=True)
+
+    montos = ['payer_commission', 'pol_comision', 'total_commision']
+    df = normalizar_montos(df, montos)
+
+    return df
+
+
+def normalizar_cuenta_id(valor):
+    """
+    Normaliza el identificador de cuenta / merchant para poder hacer match
+    entre BBDD y NetSuite (elimina espacios, comas, guiones y el '.0' final).
+    """
+    if pd.isna(valor):
+        return None
+
+    texto = str(valor).strip()
+
+    # Casos vacíos
+    if texto.lower() in {"nan", "none", ""}:
+        return None
+
+    # Eliminar separadores
+    texto = texto.replace(",", "").replace("-", "").replace(" ", "")
+
+    # Corregir valores que vienen como float: '528878.0' -> '528878'
+    if texto.endswith(".0"):
+        texto = texto[:-2]
+
+    return texto
+
+
+def cargar_netsuite_argentina(path_ns):
+    """
+    Carga y prepara el archivo de NetSuite Argentina / BR
+    """
+    print(f"Cargando NetSuite Argentina/BR desde {path_ns}")
+
+    # 1) Primero cargar el archivo
+    df = cargar_archivo_seguro(path_ns, sheet_name=0)
+
+    # Normalizar nombres de columnas
+    df.columns = [c.strip() for c in df.columns]
+
+    # 2) Validar si existe la columna clave
+    if 'PL Cuenta Interfaz' not in df.columns:
+        raise ValueError("No se encontró la columna 'PL Cuenta Interfaz' en NetSuite")
+
+    # 3) Normalizar PL Cuenta Interfaz
+    df['PL_Cuenta_Interfaz'] = (
+        df['PL Cuenta Interfaz']
+        .astype(str)
+        .str.strip()
+        .str.replace(r"[\s\-]", "", regex=True)
+    )
+
+    # 4) Normalizar Account también por si se usa luego
+    if 'Account' in df.columns:
+        df['Account_norm'] = (
+            df['Account']
+            .astype(str)
+            .str.strip()
+            .str.replace(r"[\s\-]", "", regex=True)
+        )
+
+    # 5) Asegurar columnas requeridas
+    columnas_requeridas = [
+        'Account', 'PL Medio Pago', 'PL Cuenta Interfaz',
+        'Sum of Subtotal', 'Memo (Main)'
+    ]
+
+    for col in columnas_requeridas:
+        if col not in df.columns:
+            print(f"⚠ Advertencia: Falta la columna {col} en NetSuite")
+
+    return df
+
+
+# ======================================================
+# 4. CLASIFICACIÓN DE CUENTAS CONTABLES
+# ======================================================
+
+def clasificar_cuentas_contables_cl(df_bbdd):
+    """
+    Clasifica movimientos en cuentas contables NetSuite para Chile.
+    """
+    df_clasificado = df_bbdd.copy()
+
+    df_clasificado['cuenta_contable_bbdd'] = ''
+
+    cuentas = [
+        '11205_Mandato_Marcas',
+        '11108_Pendientes_Conciliar',
+        '42001_Comision_Transaccion',
+        '44007_Otros_Ingresos'
+    ]
+
+    for c in cuentas:
+        df_clasificado[c] = 0.0
+
+    registros_42001_aplicados = 0
+
+    for idx, row in df_clasificado.iterrows():
+        tipo_mov = str(row.get('tipos_de_movimiento', '')).strip()
+        tipo_tx = str(row.get('tipo_de_transaccion', '')).strip()
+        modelo = str(row.get('modelo_de_negocio', '')).strip()
+
+        if tipo_mov in ['Mandato de Marcas', 'Mandato de Marcas 2']:
+            df_clasificado.at[idx, '11205_Mandato_Marcas'] = row.get('total_commision', 0)
+
+        if tipo_mov in ['Pendiente por conciliar', 'Otros pendientes']:
+            df_clasificado.at[idx, '11108_Pendientes_Conciliar'] = row.get('total_commision', 0)
+
+        if tipo_mov in ['Mandato de Marcas', 'Cobro por Reintentos']:
+            df_clasificado.at[idx, '44007_Otros_Ingresos'] = row.get('total_commision', 0)
+
+    print(f"✅ Chile: Clasificación completada.")
+    return df_clasificado
+
+
+def _normalizar_montos(df, cols):
+    """Normaliza montos a float"""
+    for c in cols:
+        if c in df.columns:
+            df[c] = pd.to_numeric(
+                df[c].astype(str).str.replace(",", ".").str.replace(" ", ""),
+                errors='coerce'
+            ).fillna(0.0)
+        else:
+            df[c] = 0.0
+    return df
+
+
+def clasificar_cuentas_contables_ar(df_bbdd):
+    """
+    Clasifica movimientos en cuentas contables para Argentina/BR.
+    Crea columnas wide por cuenta contable según las reglas de negocio.
+    Para BR además calcula:
+      - Columna 82011_Receita_de_juros_recebidos
+      - DataFrame agregado df_medios_pago_br con installments y comentario.
+    """
+    df = df_bbdd.copy()
+
+    # Normalizar campos básicos como texto
+    for col in ['tipos_de_movimiento', 'medio_de_pago', 'metodo_de_pago', 'tipo_de_transaccion', 'modelo']:
+        if col not in df.columns:
+            df[col] = ''
+        else:
+            df[col] = df[col].astype(str).str.strip()
+
+    # Normalizar montos numéricos necesarios
+    componentes = [
+        'total_commision', 'pol_comision', 'comision_ach',
+        'merchant_interest', 'payer_interest', 'payer_commission',
+        'fee_for_promotion_months_without_interest',
+        'months_without_interest_commision'
+    ]
+    df = _normalizar_montos(df, componentes)
+
+    # ============================================================
+    # NUEVO PARA BR — CALCULAR INSTALLMENTS A NIVEL MOVIMIENTO
+    # installments = merchant_interest + payer_interest
+    # ============================================================
+    df['installments'] = (
+        df['merchant_interest'].fillna(0.0) +
+        df['payer_interest'].fillna(0.0)
+    )
+
+    # ============================================================
+    # AGRUPACIÓN MEDIOS DE PAGO PARA BR (BBDD SOLO)
+    #   - Por cuenta_id + medio_de_pago
+    #   - Suma pol_comision, payer_commission, total_commision, installments
+    #   - Comentario según signo de installments
+    # ============================================================
+    if 'cuenta_id' not in df.columns:
+        df['cuenta_id'] = df.get('merchant_id', '').astype(str)
+
+    df_medios_pago_br = df.groupby(
+        ['cuenta_id', 'medio_de_pago'],
+        dropna=False
+    ).agg({
+        'pol_comision': 'sum',
+        'payer_commission': 'sum',
+        'total_commision': 'sum',
+        'installments': 'sum'
+    }).reset_index()
+
+    df_medios_pago_br['comentario_installments'] = df_medios_pago_br['installments'].apply(
+        lambda x: (
+            f"Installments positivos: {x:,.2f}" if x > 0 else
+            f"Installments negativos: {x:,.2f}" if x < 0 else
+            "Installments en cero"
+        )
+    )
+
+    # Crear columnas wide (todas en 0 inicial)
+    columnas_cuentas = {
+        '42003_Comision_Transferencias',
+        '43008_Costo_Administrativo',
+        '42040_Comision_transferencias_FX',
+        '42001_Comision_Transaccion',
+        '42002_Comision_Financiacion',
+        '82011_Receita_de_juros_recebidos'
+    }
+
+    for col in columnas_cuentas:
+        if col not in df.columns:
+            df[col] = 0.0
+
+    # ---------------------------------------------------------
+    # REGLA 42003 - Comision Transferencias (ACH / COMACH / payout)
+    # ---------------------------------------------------------
+    tmov_upper = df['tipos_de_movimiento'].str.upper()
+    mp_upper = df['medio_de_pago'].str.upper()
+    mdp_upper = df['metodo_de_pago'].str.upper()
+    ttrans_lower = df['tipo_de_transaccion'].str.lower()
+
+    mask_42003 = (
+        tmov_upper.eq('ACH') |
+        mp_upper.eq('COMACH') |
+        mdp_upper.eq('COMACH') |
+        ttrans_lower.eq('payout')
+    )
+    df.loc[mask_42003, '42003_Comision_Transferencias'] = df.loc[mask_42003, 'comision_ach']
+
+    # ---------------------------------------------------------
+    # REGLA 43008 - Costo Administrativo
+    # ---------------------------------------------------------
+    tmov_up = df['tipos_de_movimiento'].str.upper()
+    mp_up = df['medio_de_pago'].str.upper()
+    mdp_up = df['metodo_de_pago'].str.upper()
+
+    mask_43008 = (
+        tmov_up.str.contains('COSTO ADMINISTRATIVO', na=False) |
+        mp_up.str.contains('COSTO ADMINISTRATIVO', na=False) |
+        mdp_up.str.contains('COSTO ADMINISTRATIVO', na=False)
+    )
+    df.loc[mask_43008, '43008_Costo_Administrativo'] = df.loc[mask_43008, 'total_commision']
+
+    # ---------------------------------------------------------
+    # REGLA 42040 - Revenue_fx (Discretionarys + Revenue_fx)
+    # ---------------------------------------------------------
+    ttrans_up = df['tipo_de_transaccion'].str.strip().str.upper()
+
+    mask_42040 = (
+        ttrans_up.eq('DISCRETIONARYS') &
+        (
+            tmov_up.str.contains('REVENUE_FX', na=False) |
+            mp_up.str.contains('REVENUE_FX', na=False) |
+            mdp_up.str.contains('REVENUE_FX', na=False)
+        )
+    )
+    df.loc[mask_42040, '42040_Comision_transferencias_FX'] = df.loc[mask_42040, 'total_commision']
+
+    # ---------------------------------------------------------
+    # REGLA 42001 - Discrecional específico
+    # ---------------------------------------------------------
+    mask_42001_discrecional = (
+        ttrans_up.eq('DISCRETIONARYS') &
+        tmov_up.str.contains('DISCRECIONAL', na=False) &
+        (
+            mp_up.str.contains('MOVIMIENTO DISCRECIONAL COMISION', na=False) |
+            mdp_up.str.contains('MOVIMIENTO DISCRECIONAL COMISION', na=False)
+        )
+    )
+    df.loc[mask_42001_discrecional, '42001_Comision_Transaccion'] = df.loc[mask_42001_discrecional, 'total_commision']
+
+    # ---------------------------------------------------------
+    # REGLA 42001 - Movimientos de transacción normales
+    # ---------------------------------------------------------
+    movimientos_42001 = ['AUTHORIZATION_AND_CAPTURE', 'REFUND', 'PARTIAL_REFUND', 'CHARGEBACK', 'CAPTURE']
+    mask_42001_mov = tmov_up.isin(movimientos_42001)
+
+    df.loc[mask_42001_mov, '42001_Comision_Transaccion'] = (
+        df.loc[mask_42001_mov, 'pol_comision'].fillna(0) +
+        df.loc[mask_42001_mov, 'payer_commission'].fillna(0)
+    )
+
+    # ---------------------------------------------------------
+    # REGLA 42002 - Comision por financiación (BR sin intereses)
+    # ---------------------------------------------------------
+    df.loc[mask_42001_mov, '42002_Comision_Financiacion'] = (
+        df.loc[mask_42001_mov, 'fee_for_promotion_months_without_interest'].fillna(0) +
+        df.loc[mask_42001_mov, 'months_without_interest_commision'].fillna(0)
+    )
+
+    # ---------------------------------------------------------
+    # 82011 - Receitas de juros recebidos (Installments BR)
+    # ---------------------------------------------------------
+    movimientos_82011 = ['AUTHORIZATION_AND_CAPTURE', 'REFUND', 'PARTIAL_REFUND', 'CHARGEBACK', 'CAPTURE']
+    mask_82011_mov = tmov_up.isin(movimientos_82011)
+
+    df.loc[mask_82011_mov, '82011_Receita_de_juros_recebidos'] = (
+        df.loc[mask_82011_mov, 'merchant_interest'].fillna(0) +
+        df.loc[mask_82011_mov, 'payer_interest'].fillna(0)
+    )
+
+    # Rellenar nulos con 0.0
+    df = df.fillna(0.0)
+
+    # DEVOLVEMOS:
+    #  - df clasificado (para cuentas/medios/concepto)
+    #  - df_medios_pago_br (para la pestaña de Medios de Pago BR con installments)
+    return df, df_medios_pago_br
+
+
+# ======================================================
+# 5. VALIDACIÓN Y CARGA DE REGLAS JSON
+# ======================================================
+
+def validar_reglas_json():
+    """Valida que las reglas JSON están bien estructuradas"""
+    try:
+        print("\n=== VALIDACIÓN DE REGLAS JSON CHILE ===")
+
+        if not os.path.exists("reglas_movimientos.json"):
+            print("❌ Archivo reglas_movimientos.json no encontrado")
+            return False
+
+        with open("reglas_movimientos.json", "r", encoding="utf-8") as f:
+            reglas = json.load(f)
+
+        if not isinstance(reglas, list):
+            print("❌ El JSON debe ser una lista")
+            return False
+
+        campos_requeridos = ["tipo de transaccion", "tipos de movimiento", "Tener en cuenta"]
+        reglas_si = 0
+        reglas_no = 0
+
+        for i, regla in enumerate(reglas, 1):
+            if not isinstance(regla, dict):
+                print(f"❌ La regla {i} no es un objeto JSON")
+                return False
+
+            for campo in campos_requeridos:
+                if campo not in regla:
+                    print(f"❌ La regla {i} no tiene el campo requerido: {campo}")
+                    return False
+
+            tener_en_cuenta = regla["Tener en cuenta"].strip().lower()
+            if tener_en_cuenta == "si":
+                reglas_si += 1
+            elif tener_en_cuenta == "no":
+                reglas_no += 1
+            else:
+                print(f"❌ La regla {i} tiene un valor inválido en 'Tener en cuenta': {tener_en_cuenta}")
+                return False
+
+        print(f"✅ JSON válido: {len(reglas)} reglas totales")
+        print(f"✅ Reglas a aplicar (Si): {reglas_si}")
+        print(f"✅ Reglas a excluir (No): {reglas_no}")
+
+        return True
+
+    except Exception as e:
+        print(f"❌ Error validando reglas: {e}")
+        return False
+
+
+def cargar_reglas_movimientos(path="reglas_movimientos.json"):
+    """Carga las combinaciones válidas desde reglas_movimientos.json"""
+    reglas_validas_local = set()
+
+    if not os.path.exists(path):
+        print(f"⚠️ Archivo '{path}' no encontrado.")
+        return reglas_validas_local
+
+    with open(path, "r", encoding="utf-8") as f:
+        data = json.load(f)
+
+    if not isinstance(data, list):
+        print("⚠️ reglas_movimientos.json debe ser una lista de objetos.")
+        return reglas_validas_local
+
+    for regla in data:
+        try:
+            tener_en_cuenta = str(regla.get("Tener en cuenta", "")).strip().lower()
+            if tener_en_cuenta != "si":
+                continue
+
+            tipo_tx = str(regla.get("tipo de transaccion", "")).strip()
+            tipo_mov = str(regla.get("tipos de movimiento", "")).strip()
+
+            if tipo_tx and tipo_mov:
+                reglas_validas_local.add((tipo_mov, tipo_tx))
+        except Exception:
+            continue
+
+    print(f"✅ Cargadas {len(reglas_validas_local)} reglas válidas desde '{path}'")
+    return reglas_validas_local
+
+
+try:
+    reglas_validas = cargar_reglas_movimientos()
+except Exception as e:
+    print(f"⚠️ Error cargando reglas_movimientos.json: {e}")
+    reglas_validas = set()
+
+
+def diagnosticar_carga_reglas():
+    """Diagnóstico rápido de carga de reglas"""
+    print("\n=== DIAGNÓSTICO DE CARGA DE REGLAS ===")
+    validar_reglas_json()
+    global reglas_validas
+    if not reglas_validas:
+        reglas_validas = cargar_reglas_movimientos()
+    print(f"Reglas válidas actualmente en memoria: {len(reglas_validas)}")
+
+
+# ======================================================
+# 6. MAPEO DE MEDIOS DE PAGO / Fuzzy
+# ======================================================
+
+def cargar_mapeo_medios_pago(path="medios_pago.json"):
+    """Carga el archivo medios_pago.json"""
+    if not os.path.exists(path):
+        print(f"⚠️ Archivo {path} no encontrado. Se usará un mapeo básico.")
+        return crear_mapeo_por_defecto()
+
+    with open(path, "r", encoding="utf-8") as f:
+        data = json.load(f)
+
+    return data
+
+
+def crear_mapeo_por_defecto():
+    """Crea mapeo por defecto si no existe el JSON"""
+    return {
+        "version": "1.0",
+        "ultima_actualizacion": "2024-01-15",
+        "mapeos_estaticos": {
+            "MASTERCARD": ["MASTER CARD", "MC"],
+            "VISA": ["VISA"],
+            "AMEX": ["AMEX", "AMERICAN EXPRESS"],
+            "MANDATO DE MARCAS": ["MANDATO MARCAS", "MANDATE"],
+            "REVENUE_FX": ["REVENUE-FX", "REVENUE FX"],
+            "- NONE -": ["NONE", "SIN MEDIO"]
+        },
+        "config_fuzzy": {
+            "umbral_minimo": 80,
+            "usar_fuzzy": True,
+            "scorer": "token_sort_ratio"
+        }
+    }
+
+
+def encontrar_coincidencias_fuzzy(medios_bbdd, medios_ns, umbral=80):
+    """
+    Encuentra coincidencias fuzzy entre medios de pago.
+    Maneja correctamente casos donde las columnas sean None,
+    listas vacías o valores NaN.
+    """
+
+    try:
+        from thefuzz import process, fuzz
+    except ImportError:
+        raise ImportError(
+            "El paquete 'thefuzz' no está instalado. "
+            "Instálalo con: pip install \"thefuzz[speedup]\""
+        )
+
+    print("🔍 Aplicando Fuzzy Matching...")
+
+    # NORMALIZACIÓN BBDD
+    if medios_bbdd is None:
+        medios_bbdd = []
+    else:
+        if hasattr(medios_bbdd, "dropna"):
+            medios_bbdd = (
+                medios_bbdd.dropna()
+                .astype(str)
+                .str.strip()
+                .tolist()
+            )
+        else:
+            medios_bbdd = [str(x).strip() for x in medios_bbdd if x]
+
+    # NORMALIZACIÓN NS
+    if medios_ns is None:
+        medios_ns = []
+    else:
+        if hasattr(medios_ns, "dropna"):
+            medios_ns = (
+                medios_ns.dropna()
+                .astype(str)
+                .str.strip()
+                .tolist()
+            )
+        else:
+            medios_ns = [str(x).strip() for x in medios_ns if x]
+
+    if len(medios_ns) == 0:
+        print("⚠️ No se encontraron medios en NetSuite para comparar.")
+        return {}
+
+    if len(medios_bbdd) == 0:
+        print("⚠️ No se encontraron medios en BBDD para comparar.")
+        return {}
+
+    medios_ns_restantes = set(medios_ns)
+    mapeo = {}
+
+    for medio_ns in medios_ns:
+        if not medio_ns:
+            continue
+
+        mejor_coincidencia, score = process.extractOne(
+            medio_ns,
+            medios_bbdd,
+            scorer=fuzz.token_sort_ratio
+        )
+
+        if score >= umbral and mejor_coincidencia:
+            mapeo[medio_ns] = mejor_coincidencia
+            medios_ns_restantes.discard(medio_ns)
+            print(f"   ✅ '{medio_ns}' → '{mejor_coincidencia}' (score: {score})")
+        else:
+            print(f"   ⚠️ Sin match fuerte para '{medio_ns}' (score: {score})")
+
+    total = len(medios_ns)
+    exitosos = len(mapeo)
+
+    print("\n📊 Resultados Fuzzy:")
+    print(f"   - Coincidencias encontradas: {exitosos}/{total}")
+    if total > 0:
+        print(f"   - Efectividad: {(exitosos / total * 100):.1f}%")
+
+    if medios_ns_restantes:
+        print(f"   - Medios sin coincidencia: {list(medios_ns_restantes)}")
+
+    return mapeo
+
+
+def conciliar_medios_pago_con_fuzzy(df_bbdd, df_ns, pais="CL"):
+    """
+    Concilia medios de pago usando mapeo estático + fuzzy matching
+    """
+    print("=" * 60)
+    print(f"CONCILIACIÓN DE MEDIOS DE PAGO - {pais}")
+    print("=" * 60)
+
+    config = cargar_mapeo_medios_pago()
+    mapeos_estaticos = config.get("mapeos_estaticos", {})
+    config_fuzzy = config.get("config_fuzzy", {})
+
+    umbral_fuzzy = config_fuzzy.get("umbral_minimo", 80)
+    usar_fuzzy = config_fuzzy.get("usar_fuzzy", True)
+
+    def norm_account(x):
+        if pd.isna(x):
+            return None
+        s = str(x).strip()
+        if s.lower() in {"nan", "none", ""}:
+            return None
+        s = s.replace(",", "").replace("-", "").replace(" ", "")
+        if s.endswith(".0"):
+            s = s[:-2]
+        if s.replace(".", "", 1).isdigit():
+            try:
+                f = float(s)
+                if f.is_integer():
+                    s = str(int(f))
+            except Exception:
+                pass
+        return s
+
+    # Detectar columna de medio de pago en BBDD
+    col_medio_bbdd = None
+    for c in ['medio_de_pago', 'metodo_de_pago', 'payment_method', 'payment_method_type']:
+        if c in df_bbdd.columns:
+            col_medio_bbdd = c
+            break
+    if not col_medio_bbdd:
+        raise ValueError("No se encontró columna de medio de pago en BBDD.")
+
+    print(f"ℹ️ Usando '{col_medio_bbdd}' como columna de medio de pago en BBDD")
+
+    df_bbdd = df_bbdd.copy()
+    df_ns = df_ns.copy()
+
+    # Validar cuenta_id en BBDD
+    if 'cuenta_id' not in df_bbdd.columns:
+        alternativas = ['merchant_id', 'id_merchant', 'cuenta', 'account_id', 'payer_bank_account_id']
+        for alt in alternativas:
+            if alt in df_bbdd.columns:
+                df_bbdd['cuenta_id'] = df_bbdd[alt]
+                print(f"ℹ️ Usando '{alt}' como cuenta_id en BBDD")
+                break
+
+    if 'cuenta_id' not in df_bbdd.columns:
+        raise ValueError("❌ No se encontró cuenta_id en BBDD ni alternativas")
+
+    df_bbdd['cuenta_id_norm'] = df_bbdd['cuenta_id'].map(norm_account)
+
+    # Validar total_commision
+    if 'total_commision' not in df_bbdd.columns:
+        alternativas = ['comision', 'commission', 'valor', 'amount', 'monto']
+        for alt in alternativas:
+            if alt in df_bbdd.columns:
+                df_bbdd['total_commision'] = df_bbdd[alt]
+                print(f"ℹ️ Usando '{alt}' como total_commision en BBDD")
+                break
+
+    if 'total_commision' not in df_bbdd.columns:
+        raise ValueError("❌ No se encontró total_commision en BBDD ni alternativas")
+
+    df_bbdd['total_commision'] = pd.to_numeric(df_bbdd['total_commision'], errors='coerce').fillna(0)
+
+    # Normalizar NetSuite
+    columnas_requeridas = {
+        'PL Cuenta Interfaz': ['PL Cuenta Interfaz', 'Cuenta Interfaz', 'Account ID', 'Merchant ID', 'cuenta_id'],
+        'PL Medio Pago': ['PL Medio Pago', 'Medio Pago', 'Payment Method', 'Metodo Pago'],
+        'Sum of Subtotal': ['Sum of Subtotal', 'Sum of Total', 'Subtotal', 'Total', 'Amount', 'Monto', 'Valor', 'Valor Neto'],
+        'Document Number': ['Document Number', 'Número Documento', 'Documento', 'Numero Documento'],
+        'Memo (Main)': ['Memo (Main)', 'Memo', 'Description', 'Descripción'],
+    }
+
+    for target, alternativas in columnas_requeridas.items():
+        if target not in df_ns.columns:
+            for alt in alternativas:
+                if alt in df_ns.columns:
+                    df_ns[target] = df_ns[alt]
+                    print(f"ℹ️ Usando '{alt}' como '{target}' en NetSuite")
+                    break
+        if target not in df_ns.columns:
+            if target in ['Document Number', 'Memo (Main)']:
+                df_ns[target] = ''
+                print(f"ℹ️ Creando columna vacía para '{target}'")
+            else:
+                raise ValueError(f"❌ Falta columna '{target}' en NetSuite")
+
+    # Filtrar "Overall Total"
+    if 'Date' in df_ns.columns:
+        df_ns = df_ns[df_ns['Date'].astype(str).str.strip().str.upper() != "OVERALL TOTAL"]
+
+    # Extracción de medios desde Memo (Main)
+    print("🔍 Extrayendo medios de pago desde 'Memo (Main)'...")
+
+    def extract_medio_from_memo(row):
+        pl_medio = str(row.get('PL Medio Pago', '')).strip().upper()
+
+        if pl_medio and pl_medio not in {"NAN", "NONE", "N/A", "SIN MEDIO", "- NONE -", "-NONE-"}:
+            return pl_medio
+
+        memo = str(row.get('Memo (Main)', '')).strip().upper()
+
+        if "MANDATO DE MARCAS" in memo:
+            return "MANDATO DE MARCAS"
+        if "COSTO ADMINISTRATIVO" in memo:
+            return "COSTO ADMINISTRATIVO"
+        if "INGRESOS FX" in memo or "REVENUE FX" in memo or "REVENUE_FX" in memo:
+            return "REVENUE_FX"
+
+        return pl_medio
+
+    df_ns['PL_Medio_Pago_Extraido'] = df_ns.apply(extract_medio_from_memo, axis=1)
+    df_ns['PL Medio Pago'] = df_ns['PL_Medio_Pago_Extraido']
+
+    df_ns['PL_Cuenta_Interfaz_norm'] = df_ns['PL Cuenta Interfaz'].map(norm_account)
+    df_ns['Valor_NetSuite'] = pd.to_numeric(df_ns['Sum of Subtotal'], errors='coerce').fillna(0)
+    df_ns['Document Number'] = df_ns['Document Number'].fillna('').astype(str)
+
+    # Normalizar medios
+    def norm_medio(x):
+        if pd.isna(x):
+            return ""
+        s = str(x).strip().upper()
+        s = " ".join(s.split())
+
+        for destino, variantes in mapeos_estaticos.items():
+            if s in variantes or s == destino:
+                return destino
+
+        return s
+
+    df_bbdd['medio_norm'] = df_bbdd[col_medio_bbdd].map(norm_medio)
+    df_ns['PL_Medio_Pago_Norm'] = df_ns['PL Medio Pago'].map(norm_medio)
+
+    # Fuzzy matching
+    if usar_fuzzy:
+        medios_bbdd_no_mapeados = df_bbdd[
+            df_bbdd['medio_norm'] == df_bbdd[col_medio_bbdd].str.upper()
+        ]['medio_norm'].unique()
+
+        medios_ns_no_mapeados = df_ns[
+            df_ns['PL_Medio_Pago_Norm'] == df_ns['PL Medio Pago'].str.upper()
+        ]['PL_Medio_Pago_Norm'].unique()
+
+        print(f"\n🔍 Fuzzy Matching:")
+        print(f"   - Medios no mapeados BBDD: {len(medios_bbdd_no_mapeados)}")
+        print(f"   - Medios no mapeados NS: {len(medios_ns_no_mapeados)}")
+
+        mapeo_fuzzy = encontrar_coincidencias_fuzzy(
+            medios_bbdd_no_mapeados,
+            medios_ns_no_mapeados,
+            umbral_fuzzy
+        )
+
+        if mapeo_fuzzy:
+            df_ns['PL_Medio_Pago_Final'] = df_ns['PL_Medio_Pago_Norm'].map(
+                lambda x: mapeo_fuzzy.get(x, x)
+            )
+        else:
+            df_ns['PL_Medio_Pago_Final'] = df_ns['PL_Medio_Pago_Norm']
+    else:
+        df_ns['PL_Medio_Pago_Final'] = df_ns['PL_Medio_Pago_Norm']
+
+    # Agrupar datos
+    print(f"\n📊 Agrupando datos...")
+
+    bbdd_agrupado = (
+        df_bbdd
+        .groupby(['cuenta_id_norm', 'medio_norm'], dropna=False)
+        .agg(Valor_BBDD=('total_commision', 'sum'))
+        .reset_index()
+        .rename(columns={'cuenta_id_norm': 'cuenta_id', 'medio_norm': 'Medio_Pago_BBDD'})
+    )
+
+    print(f"   - BBDD agrupado: {len(bbdd_agrupado)} registros")
+
+    ns_agrupado = (
+        df_ns
+        .groupby(['PL_Cuenta_Interfaz_norm', 'PL_Medio_Pago_Final'], dropna=False)
+        .agg(
+            Valor_NetSuite=('Valor_NetSuite', 'sum'),
+            Document_Number=('Document Number', lambda x: '|'.join([s for s in x if str(s).strip()]))
+        )
+        .reset_index()
+        .rename(columns={
+            'PL_Cuenta_Interfaz_norm': 'PL_Cuenta_Interfaz',
+            'PL_Medio_Pago_Final': 'PL_Medio_Pago',
+            'Document_Number': 'Document Number'
+        })
+    )
+
+    print(f"   - NetSuite agrupado: {len(ns_agrupado)} registros")
+
+    # Merge
+    print(f"\n🔗 Realizando merge...")
+
+    conciliacion = pd.merge(
+        bbdd_agrupado, ns_agrupado,
+        left_on=['cuenta_id', 'Medio_Pago_BBDD'],
+        right_on=['PL_Cuenta_Interfaz', 'PL_Medio_Pago'],
+        how='outer', indicator=True
+    )
+
+    matches = conciliacion['_merge'].value_counts()
+    print(f"   - ✅ Matches exitosos (both): {matches.get('both', 0)}")
+    print(f"   - ⚠️ Solo en BBDD (left_only): {matches.get('left_only', 0)}")
+    print(f"   - ⚠️ Solo en NetSuite (right_only): {matches.get('right_only', 0)}")
+
+    conciliacion['Valor_BBDD'] = pd.to_numeric(conciliacion['Valor_BBDD'], errors='coerce').fillna(0)
+    conciliacion['Valor_NetSuite'] = pd.to_numeric(conciliacion['Valor_NetSuite'], errors='coerce').fillna(0)
+    conciliacion['Diferencia'] = conciliacion['Valor_NetSuite'] - conciliacion['Valor_BBDD']
+
+    conciliacion['Diferencia'] = conciliacion['Diferencia'].apply(
+        lambda x: 0.0 if -0.6 <= x <= 0.6 else x
+    ).round(2)
+
+    conciliacion = conciliacion.sort_values(
+        by=['cuenta_id', 'PL_Cuenta_Interfaz', 'Medio_Pago_BBDD', 'PL_Medio_Pago'],
+        na_position='last'
+    )
+
+    columnas_finales = [
+        'cuenta_id', 'PL_Cuenta_Interfaz', 'Medio_Pago_BBDD', 'PL_Medio_Pago',
+        'Document Number', 'Valor_BBDD', 'Valor_NetSuite', 'Diferencia'
+    ]
+    conciliacion = conciliacion[[c for c in columnas_finales if c in conciliacion.columns]]
+
+    if '_merge' in conciliacion.columns:
+        conciliacion = conciliacion.drop(columns=['_merge'])
+
+    print(f"\n💰 Resumen de valores:")
+    total_bbdd = conciliacion['Valor_BBDD'].sum()
+    total_ns = conciliacion['Valor_NetSuite'].sum()
+    total_dif = conciliacion['Diferencia'].sum()
+
+    print(f"   - Total BBDD: ${total_bbdd:,.2f}")
+    print(f"   - Total NetSuite: ${total_ns:,.2f}")
+    print(f"   - Diferencia Total: ${total_dif:,.2f}")
+
+    con_dif = len(conciliacion[conciliacion['Diferencia'] != 0])
+    sin_dif = len(conciliacion[conciliacion['Diferencia'] == 0])
+
+    print(f"\n📈 Diferencias:")
+    print(f"   - Con diferencias: {con_dif}")
+    print(f"   - Sin diferencias: {sin_dif}")
+
+    if len(conciliacion) > 0:
+        precision = (sin_dif / len(conciliacion)) * 100
+        print(f"   - Precisión: {precision:.1f}%")
+
+    print(f"\n✅ {pais}: Conciliación de medios de pago completada: {len(conciliacion)} registros")
+    print("=" * 60 + "\n")
+
+    return conciliacion
+
+
+# ======================================================
+# 7. WRAPPERS DE MEDIOS DE PAGO
+# ======================================================
+
+def conciliar_medios_pago_cl(df_bbdd_clasificado, df_ns_procesado):
+    return conciliar_medios_pago_con_fuzzy(df_bbdd_clasificado, df_ns_procesado, pais="CL")
+
+
+def conciliar_medios_pago_ar(df_bbdd_clasificado, df_ns_procesado):
+    return conciliar_medios_pago_con_fuzzy(df_bbdd_clasificado, df_ns_procesado, pais="AR")
+
+
+def conciliar_medios_pago_br(df_bbdd_clasificado, df_ns_procesado):
+    # Para BR usamos la misma lógica, pero con etiqueta de país = BR
+    return conciliar_medios_pago_con_fuzzy(df_bbdd_clasificado, df_ns_procesado, pais="BR")
+
+
+# ======================================================
+# 8. CONCILIACIÓN POR CONCEPTO AR
+# ======================================================
+
+def conciliacion_concepto_ar(df_bbdd_clasificado, df_ns_procesado):
+    """
+    ⚠️ DEPRECATED:
+    Argentina reutiliza la lógica de Colombia para conciliación por concepto.
+    Mantener esta función solo como wrapper para compatibilidad.
+    """
+    print("⚠️ AR: conciliación por concepto usa lógica CO")
+    return conciliacion_concepto_co(
+        df_bbdd_clasificado,
+        df_ns_procesado
+    )
+
+
+# ======================================================
+# 9. CONCILIACIÓN DE CUENTAS CONTABLES ARGENTINA/BR
+# ======================================================
+
+def extraer_cuenta_num(texto):
+    """
+    Extrae los primeros 4–5 dígitos que representan la cuenta contable.
+    Ejemplos:
+      "43008 Maf : Cobro Administrativo" -> "43008"
+      "42001 Agregador..." -> "42001"
+    """
+    m = re.match(r"^\s*(\d{4,5})", str(texto))
+    return m.group(1) if m else None
+
+
+def conciliar_cuentas_contables_ar(df_bbdd_clasificado, df_ns_procesado):
+    """
+    Concilia cuentas contables para Argentina/BR.
+    Incluye 82011 para BR (Installments).
+    """
+    print("\n=== AR/BR: Iniciando conciliación de cuentas contables ===")
+
+    if df_bbdd_clasificado is None or df_bbdd_clasificado.empty:
+        print("❌ AR/BR: BBDD clasificado vacío")
+        return pd.DataFrame()
+
+    if df_ns_procesado is None or df_ns_procesado.empty:
+        print("❌ AR/BR: NetSuite procesado vacío")
+        return pd.DataFrame()
+
+    df_bbdd = df_bbdd_clasificado.copy()
+    df_ns = df_ns_procesado.copy()
+
+    if 'Account' not in df_ns.columns or 'PL Cuenta Interfaz' not in df_ns.columns:
+        raise ValueError("NetSuite debe contener 'Account' y 'PL Cuenta Interfaz'")
+
+    if 'Sum of Subtotal' not in df_ns.columns:
+        raise ValueError("NetSuite debe contener 'Sum of Subtotal'")
+
+    if 'cuenta_id' not in df_bbdd.columns:
+        print("❌ AR/BR: No se encontró cuenta_id en BBDD")
+        return pd.DataFrame()
+
+    df_bbdd['cuenta_id_norm'] = df_bbdd['cuenta_id'].apply(normalizar_cuenta_id)
+    df_ns['cuenta_id_ns_norm'] = df_ns['PL Cuenta Interfaz'].apply(normalizar_cuenta_id)
+    df_ns['monto_ns'] = pd.to_numeric(df_ns['Sum of Subtotal'], errors='coerce').fillna(0)
+
+    cuentas_a_procesar = {
+        '42001': {
+            'col_bbdd': '42001_Comision_Transaccion',
+            'patron_ns': r'^\s*42001\b',
+            'desc': 'Comisión Por Transacción Agregador'
+        },
+        '42002': {
+            'col_bbdd': '42002_Comision_Financiacion',
+            'patron_ns': r'^\s*42002\b',
+            'desc': 'Comisión Por Financiación'
+        },
+        '42003': {
+            'col_bbdd': '42003_Comision_Transferencias',
+            'patron_ns': r'^\s*42003\b',
+            'desc': 'Comisión Transferencias'
+        },
+        '42040': {
+            'col_bbdd': '42040_Comision_transferencias_FX',
+            'patron_ns': r'^\s*42040\b',
+            'desc': 'Comisión Transferencias FX'
+        },
+        '43008': {
+            'col_bbdd': '43008_Costo_Administrativo',
+            'patron_ns': r'^\s*43008\b',
+            'desc': 'Costo Administrativo'
+        },
+        '82011': {
+            'col_bbdd': '82011_Receita_de_juros_recebidos',
+            'patron_ns': r'^\s*82011\b',
+            'desc': 'Receita de Juros Recebidos (BR Installments)'
+        }
+    }
+
+    resultados = []
+
+    for codigo, cfg in cuentas_a_procesar.items():
+        col_bbdd = cfg['col_bbdd']
+        patron = cfg['patron_ns']
+
+        print(f"\n🔄 AR/BR: Procesando {codigo} - {cfg['desc']}")
+
+        if col_bbdd not in df_bbdd.columns:
+            print(f"  ⚠️ Columna '{col_bbdd}' no existe en BBDD")
+            continue
+
+        df_bbdd_filtrado = df_bbdd[df_bbdd[col_bbdd] != 0]
+        if df_bbdd_filtrado.empty:
+            print(f"  ⚠️ Sin valores BBDD para {codigo}")
+            continue
+
+        bbdd_grupo = (
+            df_bbdd_filtrado
+            .groupby('cuenta_id_norm', dropna=False)[col_bbdd]
+            .sum()
+            .reset_index()
+            .rename(columns={'cuenta_id_norm': 'cuenta_id', col_bbdd: 'valor_bbdd'})
+        )
+        bbdd_grupo['cuenta_contable'] = codigo
+
+        print(f"  📊 BBDD {codigo}: {bbdd_grupo['valor_bbdd'].sum():,.2f} en {len(bbdd_grupo)} merchants")
+
+        mascara_ns = df_ns['Account'].astype(str).str.contains(patron, case=False, na=False, regex=True)
+        ns_filtrado = df_ns[mascara_ns]
+
+        print(f"  🎯 NetSuite {codigo}: {len(ns_filtrado)} filas")
+
+        if not ns_filtrado.empty:
+            ns_grupo = (
+                ns_filtrado
+                .groupby('cuenta_id_ns_norm', dropna=False)['monto_ns']
+                .sum()
+                .reset_index()
+                .rename(columns={'cuenta_id_ns_norm': 'cuenta_id_ns', 'monto_ns': 'valor_ns'})
+            )
+        else:
+            ns_grupo = pd.DataFrame(columns=['cuenta_id_ns', 'valor_ns'])
+
+        conciliado = pd.merge(
+            bbdd_grupo,
+            ns_grupo,
+            left_on='cuenta_id',
+            right_on='cuenta_id_ns',
+            how='outer'
+        )
+
+        conciliado['valor_bbdd'] = conciliado['valor_bbdd'].fillna(0)
+        conciliado['valor_ns'] = conciliado['valor_ns'].fillna(0)
+        conciliado['diferencia'] = conciliado['valor_ns'] - conciliado['valor_bbdd']
+        conciliado['Cuenta Contable'] = codigo
+
+        resultados.append(conciliado)
+
+    if not resultados:
+        print("❌ AR/BR: No se generaron resultados de conciliación")
+        return pd.DataFrame()
+
+    df_final = pd.concat(resultados, ignore_index=True)
+
+    df_final = df_final.rename(columns={
+        'cuenta_id': 'cuenta_id',
+        'cuenta_id_ns': 'cuenta_id_ns',
+        'valor_bbdd': 'Valor_BBDD',
+        'valor_ns': 'Valor_NetSuite',
+        'diferencia': 'Diferencia'
+    })
+
+    columnas = [
+        'cuenta_id', 'cuenta_id_ns', 'Cuenta Contable',
+        'Valor_BBDD', 'Valor_NetSuite', 'Diferencia'
+    ]
+    df_final = df_final[columnas]
+
+    print("\n✅ AR/BR: Conciliación de cuentas contables completada")
+    print(f"   📊 Total registros: {len(df_final)}")
+
+    return df_final
+
+
+# ======================================================
+# 10. FLUJO DE ALTO NIVEL: BR
+# ======================================================
+
+def conciliar_archivos_br(path_bbdd, path_ns):
+    """
+    Flujo completo de conciliación para Brasil (BR).
+    Usa:
+      - clasificar_cuentas_contables_ar (con lógica BR incluida)
+      - conciliar_medios_pago_br
+      - conciliar_cuentas_contables_ar
+      - conciliacion_concepto_ar (si aplica)
+    """
+    print("=== INICIANDO CONCILIACIÓN BRASIL (BR) ===")
+
+    df_bbdd = cargar_bbdd_argentina(path_bbdd)
+    df_ns = cargar_netsuite_argentina(path_ns)
+
+    # Clasificación con installments + df_medios_pago_br
+    df_bbdd_clasificado, df_medios_pago_br = clasificar_cuentas_contables_ar(df_bbdd)
+    df_ns_procesado = df_ns
+
+    conc_medios = conciliar_medios_pago_br(df_bbdd_clasificado, df_ns_procesado)
+    conc_cuentas = conciliar_cuentas_contables_ar(df_bbdd_clasificado, df_ns_procesado)
+    conc_conceptos = conciliacion_concepto_ar(df_bbdd_clasificado, df_ns_procesado)
+
+    cuentas_especiales = ['546194', '809066', '536344']
+    total_payer_commission = 0.0
+
+    try:
+        df_bbdd_clasificado['cuenta_id'] = df_bbdd_clasificado['cuenta_id'].astype(str).str.strip()
+        if 'payer_commission' in df_bbdd_clasificado.columns:
+            mask_pc = df_bbdd_clasificado['cuenta_id'].isin(cuentas_especiales)
+            total_payer_commission = df_bbdd_clasificado.loc[mask_pc, 'payer_commission'].sum()
+    except Exception as e:
+        print(f"⚠️ Error calculando payer_commission especial: {e}")
+
+    resultado = {
+        "bbdd_clasificado": df_bbdd_clasificado,
+        "netsuite_procesado": df_ns_procesado,
+        "medios_pago": conc_medios,          # conciliación BBDD vs NS
+        "medios_pago_br": df_medios_pago_br, # agregación BBDD con installments por cuenta + medio
+        "cuentas_contables": conc_cuentas,
+        "conciliacion_concepto": conc_conceptos,
+        "payer_commission_especial": total_payer_commission
+    }
+
+    return resultado
+
+
+# ======================================================
+# 11. MAIN
+# ======================================================
+
+if __name__ == "__main__":
+    diagnosticar_carga_reglas()
+

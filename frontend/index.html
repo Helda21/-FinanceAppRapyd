@@ -1,0 +1,369 @@
+<!DOCTYPE html>
+<!-- 
+AUTHOR / AUTOR: Helio David Espinosa Contreras
+LinkedIn: https://www.linkedin.com/in/hdecontable/
+GitHub: https://github.com/Helda21
+
+🔷 ENGLISH 🔷
+This project was created by Helio David Espinosa Contreras.
+Visit the links above for more information about the developer.
+
+🔷 ESPAÑOL 🔷
+Este proyecto fue creado por Helio David Espinosa Contreras.
+Visite los enlaces anteriores para más información sobre el desarrollador.
+
+🔷 עברית - HEBREW 🔷
+פרויקט זה נוצר על ידי Helio David Espinosa Contreras.
+בקרו בקישורים לעיל למידע נוסף על המפתח.
+-->
+
+
+<html lang="es">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Rapyd Conciliador LATAM</title>
+    <style>
+        :root {
+            --bg-main: #4a0a7c;
+            --bg-card: #2d1b4e;
+            --rapyd-yellow: #fcd34d;
+            --rapyd-purple: #6b21a8;
+            --text-white: #ffffff;
+        }
+
+        body {
+            font-family: 'Segoe UI', sans-serif;
+            background-color: var(--bg-main);
+            color: var(--text-white);
+            margin: 0;
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            min-height: 100vh;
+        }
+
+        .header {
+            width: 90%;
+            max-width: 1000px;
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            padding: 2rem 0;
+        }
+
+        .header-title h1 {
+            color: var(--rapyd-yellow);
+            font-size: 2.5rem;
+            margin: 0;
+        }
+
+        .header-title p {
+            margin: 5px 0 0 0;
+            font-size: 1.1rem;
+        }
+
+        .user-panel {
+            text-align: right;
+        }
+
+        .user-name {
+            display: block;
+            margin-bottom: 10px;
+            font-weight: bold;
+            color: var(--rapyd-yellow);
+        }
+
+        .btn-logout {
+            background-color: #ef4444;
+            color: white;
+            border: none;
+            padding: 8px 15px;
+            border-radius: 5px;
+            cursor: pointer;
+            font-weight: bold;
+            transition: 0.3s;
+        }
+
+        .btn-logout:hover {
+            background-color: #dc2626;
+        }
+
+        .container {
+            width: 90%;
+            max-width: 1000px;
+            background-color: var(--bg-card);
+            padding: 2rem;
+            border-radius: 12px;
+            box-shadow: 0 4px 15px rgba(0,0,0,0.5);
+            margin-bottom: 40px;
+        }
+
+        .controls {
+            display: grid;
+            grid-template-columns: 1fr 1fr;
+            gap: 20px;
+            margin-bottom: 20px;
+        }
+
+        .file-group {
+            background: rgba(255,255,255,0.1);
+            padding: 15px;
+            border-radius: 8px;
+        }
+
+        label {
+            display: block;
+            margin-bottom: 8px;
+            font-weight: bold;
+            color: var(--rapyd-yellow);
+        }
+
+        select, input[type="file"] {
+            width: 100%;
+            padding: 10px;
+            margin-bottom: 10px;
+            border-radius: 4px;
+            border: 1px solid #ccc;
+            box-sizing: border-box; /* Importante para que no se salga */
+        }
+
+        button.btn-primary {
+            background-color: var(--rapyd-yellow);
+            color: black;
+            border: none;
+            padding: 15px 30px;
+            font-size: 1.1rem;
+            font-weight: bold;
+            border-radius: 6px;
+            cursor: pointer;
+            width: 100%;
+            transition: background 0.3s;
+        }
+
+        button.btn-primary:hover {
+            background-color: #e0b020;
+        }
+
+        /* Loading Spinner */
+        .loader {
+            display: none;
+            border: 4px solid #f3f3f3;
+            border-top: 4px solid var(--rapyd-yellow);
+            border-radius: 50%;
+            width: 30px;
+            height: 30px;
+            animation: spin 1s linear infinite;
+            margin: 20px auto;
+        }
+
+        @keyframes spin { 0% { transform: rotate(0deg); } 100% { transform: rotate(360deg); } }
+
+        /* Results Table */
+        .results-area {
+            margin-top: 30px;
+            overflow-x: auto;
+        }
+        
+        table {
+            width: 100%;
+            border-collapse: collapse;
+            background: white;
+            color: black;
+            border-radius: 8px;
+            overflow: hidden;
+            margin-bottom: 30px;
+            font-size: 0.9rem;
+        }
+
+        th, td {
+            padding: 12px;
+            text-align: left;
+            border-bottom: 1px solid #ddd;
+        }
+
+        th {
+            background-color: var(--rapyd-purple);
+            color: white;
+        }
+
+        tr:nth-child(even) {
+            background-color: #f9f9f9;
+        }
+    </style>
+</head>
+<body>
+
+    <div class="header">
+        <div class="header-title">
+            <button onclick="window.location.href='dashboard.html'" style="background:transparent; color:#ccc; border:1px solid #ccc; padding:5px 10px; width:auto; font-size:0.8rem; margin-bottom:10px;">⬅ Volver al Dashboard</button>
+            <h1>Rapyd</h1>
+            <p>Módulo de Conciliación Ingresos- Web 1.0</p>
+        </div>
+        <div class="user-panel">
+            <span id="userDisplay" class="user-name"></span>
+            <button onclick="logout()" class="btn-logout">🔒 Salir</button>
+        </div>
+
+    </div>
+
+    <div class="container">
+        <form id="conciliacionForm">
+            <div class="controls">
+                <div class="file-group" style="grid-column: 1 / -1;">
+                    <label>País / Operación</label>
+                    <select id="paisSelect">
+                        <option value="PA">🇵🇦 Panamá (Ingresos)</option>
+                        <option value="CL">🇨🇱 Chile (Ingresos)</option>
+                        <option value="CO">🇨🇴 Colombia (Ingresos)</option>
+                        <option value="AR">🇦🇷 Argentina (Ingresos)</option>
+                        <option value="BR">🇧🇷 Brasil (Ingresos)</option>
+                        <option value="MX">🇲🇽 México (Ingresos)</option>
+                        <option value="TPV_GENERIC">🌎 TPV Genérico</option>
+                    </select>
+                </div>
+            </div>
+
+            <div class="controls">
+                <div class="file-group">
+                    <label>Archivo NetSuite (CSV/Excel)</label>
+                    <input type="file" id="fileNS" required accept=".csv, .xlsx, .xls">
+                </div>
+                <div class="file-group">
+                    <label>Archivo Base de Datos (CSV/Excel)</label>
+                    <input type="file" id="fileBBDD" required accept=".csv, .xlsx, .xls">
+                </div>
+            </div>
+
+            <button type="submit" class="btn-primary">🔄 Procesar Conciliación</button>
+        </form>
+
+        <div id="loader" class="loader"></div>
+        <div id="statusMessage" style="text-align:center; margin-top:20px; font-weight:bold;"></div>
+
+        <div id="resultsArea" class="results-area"></div>
+    </div>
+
+    <script>
+        // --- 1. SEGURIDAD: VERIFICAR LOGIN AL INICIO ---
+        const token = localStorage.getItem('rapyd_token');
+        const currentUser = localStorage.getItem('rapyd_user');
+
+        if (!token) {
+            window.location.href = 'login.html'; // Si no hay token, fuera
+        } else {
+            document.getElementById('userDisplay').innerText = `Hola, ${currentUser || 'Usuario'}`;
+        }
+
+        function logout() {
+            localStorage.removeItem('rapyd_token');
+            localStorage.removeItem('rapyd_user');
+            window.location.href = 'login.html';
+        }
+
+        // --- 2. LÓGICA DE PROCESAMIENTO ---
+        document.getElementById('conciliacionForm').addEventListener('submit', async (e) => {
+            e.preventDefault();
+            
+            const pais = document.getElementById('paisSelect').value;
+            const fileNS = document.getElementById('fileNS').files[0];
+            const fileBBDD = document.getElementById('fileBBDD').files[0];
+            
+            if (!fileNS || !fileBBDD) {
+                alert("Por favor selecciona ambos archivos");
+                return;
+            }
+
+            const formData = new FormData();
+            formData.append('file_ns', fileNS);
+            formData.append('file_bbdd', fileBBDD);
+
+            // UI Updates
+            const loader = document.getElementById('loader');
+            const status = document.getElementById('statusMessage');
+            const resultsDiv = document.getElementById('resultsArea');
+            
+            loader.style.display = 'block';
+            status.innerHTML = "⏳ Procesando archivos en el servidor...<br><span style='font-size:0.9rem; font-weight:normal'>Esto puede tomar unos segundos.</span>";
+            resultsDiv.innerHTML = "";
+
+            try {
+                // LLAMADA AL BACKEND (Protegida con Token)
+                const response = await fetch(`/api/conciliar/${pais}`, {
+                    method: 'POST',
+                    headers: {
+                        'Authorization': `Bearer ${token}` // <--- ENVIAMOS LA LLAVE AQUÍ
+                    },
+                    body: formData
+                });
+
+                // Si el token expiró (Error 401)
+                if (response.status === 401) {
+                    alert("Tu sesión ha expirado. Por favor ingresa nuevamente.");
+                    logout();
+                    return;
+                }
+
+                const result = await response.json();
+                loader.style.display = 'none';
+
+                if (result.status === 'success') {
+                    status.innerHTML = "<span style='color:#4ade80'>✅ Conciliación completada exitosamente</span>";
+                    renderResults(result.data);
+                } else {
+                    status.innerHTML = `<span style='color:#ef4444'>❌ Error: ${result.message}</span>`;
+                }
+
+            } catch (error) {
+                loader.style.display = 'none';
+                status.innerHTML = `<span style='color:#ef4444'>❌ Error de conexión: ${error.message}</span>`;
+                console.error(error);
+            }
+        });
+
+        function renderResults(data) {
+            const container = document.getElementById('resultsArea');
+            
+            // Función auxiliar para crear tabla
+            const createTable = (title, jsonData) => {
+                if (!jsonData || jsonData.length === 0) return `<p style="text-align:center; color:#ccc;"><em>${title}: Sin datos disponibles.</em></p>`;
+                
+                const headers = Object.keys(jsonData[0]);
+                let html = `<h3 style="color:var(--rapyd-yellow); border-bottom: 1px solid #555; padding-bottom:10px; margin-top:30px;">${title} (${jsonData.length} registros)</h3>`;
+                html += `<div style="overflow-x:auto;"><table><thead><tr>`;
+                headers.forEach(h => html += `<th>${h}</th>`);
+                html += `</tr></thead><tbody>`;
+                
+                // Mostrar solo los primeros 100 para no congelar el navegador
+                const maxRows = 100;
+                jsonData.slice(0, maxRows).forEach(row => {
+                    html += `<tr>`;
+                    headers.forEach(h => {
+                        let val = row[h] === null ? '' : row[h];
+                        // Formato simple de moneda si es número
+                        if (typeof val === 'number') val = val.toLocaleString('es-ES', {minimumFractionDigits: 2});
+                        html += `<td>${val}</td>`;
+                    });
+                    html += `</tr>`;
+                });
+                html += `</tbody></table></div>`;
+                
+                if (jsonData.length > maxRows) {
+                    html += `<p style="text-align:center; color:#ccc; font-size:0.9rem;"><em>Mostrando los primeros ${maxRows} registros...</em></p>`;
+                }
+                return html;
+            };
+
+            // Renderizar secciones según lo que devuelva el backend
+            let htmlContent = "";
+            
+            if (data.medios_pago) htmlContent += createTable("📊 Conciliación Medios de Pago", data.medios_pago);
+            if (data.cuentas_contables) htmlContent += createTable("📚 Cuentas Contables", data.cuentas_contables);
+            if (data.conciliacion_concepto) htmlContent += createTable("📝 Conciliación por Concepto", data.conciliacion_concepto);
+            if (data.tpv_result) htmlContent += createTable("🌎 Resultado TPV", data.tpv_result);
+
+            container.innerHTML = htmlContent;
+        }
+    </script>
+</body>
+</html>
